@@ -2,10 +2,10 @@ import {z} from 'zod'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {WebStandardStreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import {getBoard,listProjects,FlatbedError,type Env} from './core'
-import {agentIdentity,createArtboard,createBoardSchema,putComponent,putSchema,visibleComponent} from './publishing'
+import {agentIdentity,createArtboard,createBoardSchema,findItems,putComponent,putSchema,visibleComponent} from './publishing'
 const hint={readOnlyHint:true,openWorldHint:false}
 const write={readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}
-export const guide='Flatbed renders static mockups. Read the outline, create an artboard on an existing page, and publish a component under a stable key. Use a new key for a separate direction. To update an existing item, send if_revision from the outline. Notes are plain text. HTML accepts common structural tags and restricted inline styles; no style sheets or remote content. Return the component URL to the person.'
+export const guide='Flatbed renders static mockups. Read the outline, create an artboard on an existing page, and publish a component under a stable key. Use a new key for a separate direction. To update an existing item, send if_revision from the outline. Notes are plain text. HTML accepts common structural tags, class selectors, internal CSS, media queries, and safe inline styles; no scripts or remote resources. Return the component URL to the person.'
 export async function handleMCP(r:Request,env:Env):Promise<Response>{
  const origin=new URL(r.url).origin,src=r.headers.get('origin')
  if(src&&src!==origin)throw new FlatbedError(403,'origin','Request rejected.')
@@ -20,6 +20,7 @@ export async function handleMCP(r:Request,env:Env):Promise<Response>{
  server.registerTool('get_outline',{description:'Read a project page, artboards and component metadata.',inputSchema:{project_id:z.string(),page_id:z.string().optional()},annotations:hint},x=>run(async()=>{
   const b=await getBoard(env,a,x.project_id,x.page_id);return {...b,pages:b.pages.map(p=>({...p,url:url(x.project_id,p.id)})),artboards:b.artboards.map(row=>({...row,url:url(x.project_id,b.page.id,String(row.id))})),components:b.components.map(({source,...row})=>({...row,url:url(x.project_id,b.page.id,String(row.id))}))}
  }))
+ server.registerTool('find',{description:'Find a page, artboard, or mockup by name or description within the connected project.',inputSchema:{project_id:z.string(),query:z.string().trim().min(1).max(120)},annotations:hint},x=>run(async()=>(await findItems(env,a,x.project_id,x.query)).map(hit=>({...hit,url:url(x.project_id,hit.page_id,hit.type==='page'?undefined:hit.id)}))))
  server.registerTool('get_component',{description:'Read a component, optionally at a specific saved revision.',inputSchema:{project_id:z.string(),component_id:z.string(),revision:z.number().int().positive().optional()},annotations:hint},x=>run(async()=>{
   const c=await visibleComponent(env,a,x.project_id,x.component_id,x.revision);return {...c,url:url(x.project_id,c.page_id,c.id)+(x.revision?'&rev='+x.revision:'')}
  }))

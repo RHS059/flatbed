@@ -3,6 +3,7 @@ import {type Env, identity, FlatbedError, createProject, getBoard, addPage, list
 import {assets} from 'virtual:flatbed-assets'
 import {handleMCP} from './mcp'
 import {enabled,connectionInput,issueConnection,listConnections,revokeConnection,visibleComponent} from './publishing'
+import {sharingEnabled,shareStatus,publishShare,revokeShare,publicShare} from './sharing'
 import {frameCSP,frameDocument,storeContent} from './content'
 const security={
  'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
@@ -36,11 +37,25 @@ export default {async fetch(request:Request,env:Env){
    for(const [key,val] of Object.entries(security))headers.set(key,val)
    return new Response(reply.body,{status:reply.status,headers})
   }
+  const share=path.match(/^\/share\/([a-f0-9]{48})(?:\/(item)\/(\d{1,2})|(\/data))?$/)
+  if(share&&method==='GET'){
+   const shared=await publicShare(env,share[1])
+   const robots={'X-Robots-Tag':'noindex, nofollow, noarchive'}
+   if(share[2]){
+    const c=shared.components[Number(share[3])]
+    if(!c||c.type!=='html')throw missing()
+    return new Response(frameDocument(storeContent('html',c.source).source),{headers:{...security,...robots,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':frameCSP}})
+   }
+   if(share[4])return Response.json({...shared,components:shared.components.map(({source,...m},i)=>({...m,...(m.type==='note'?{source}:{url:'/share/'+share[1]+'/item/'+i})}))},{headers:{...security,...robots}})
+   const page=htmlAsset('/index.html'), headers=new Headers(page.headers)
+   for(const [k,v] of Object.entries(robots))headers.set(k,v)
+   return new Response(page.body,{status:200,headers})
+  }
   if(path.startsWith('/api/')){
    const a=await identity(request,env)
    if(!a)throw new FlatbedError(env.FLATBED_IDENTITY_ENABLED==='true'?401:503,'sign_in_required','ChatGPT sign-in is required; this build may still be in setup.')
    if(method==='GET'&&path==='/api/account')return json({id:a.id,email:a.email,name:a.name})
-   if(method==='GET'&&path==='/api/publishing/status')return json({enabled:enabled(env)})
+   if(method==='GET'&&path==='/api/publishing/status')return json({enabled:enabled(env),publicSharing:sharingEnabled(env)})
    if(enabled(env)){
     if(path==='/api/connections'&&method==='GET')return json(await listConnections(env,a))
     if(path==='/api/connections'&&method==='POST')return json(await issueConnection(env,a,connectionInput.parse(await body(request,url))),201)
@@ -54,6 +69,14 @@ export default {async fetch(request:Request,env:Env){
      if(!component[2]){const {source,...meta}=c;return json({...meta,source:c.type==='note'?source:null})}
      if(c.type!=='html')throw missing()
      return new Response(frameDocument(storeContent('html',c.source).source),{headers:{...security,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':frameCSP}})
+    }
+   }
+   const boards=path.match(/^\/api\/projects\/([^/]+)\/artboards\/([^/]+)\/share$/)
+   if(sharingEnabled(env)&&boards){
+    if(method==='GET')return json(await shareStatus(env,a,boards[1],boards[2]))
+    if(method==='POST'){
+     const input=z.object({action:z.enum(['publish','private'])}).strict().parse(await body(request,url))
+     return json(await (input.action==='publish'?publishShare(env,a,boards[1],boards[2]):revokeShare(env,a,boards[1],boards[2])))
     }
    }
    if(method==='GET'&&path==='/api/projects')return json(await listProjects(env,a))

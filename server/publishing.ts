@@ -118,3 +118,19 @@ export async function visibleComponent(env:Env,a:Actor,pid:string,cid:string,rev
  if(!version)throw missing()
  return {...c,...version}
 }
+
+export async function findItems(env:Env,a:Actor,pid:string,raw:string){
+ await project(env,a,pid)
+ const needle=z.string().trim().min(1).max(120).parse(raw).toLowerCase()
+ type Hit={id:string,name:string,type:string,description:string,page_id:string}
+ const r=await query(env,`SELECT * FROM (
+  SELECT pg.id,pg.name,'page' AS type,'' AS description,pg.id AS page_id FROM pages pg WHERE pg.project_id=? AND pg.deleted_at IS NULL
+  UNION ALL
+  SELECT b.id,b.name,'artboard',b.description,pg.id FROM artboards b JOIN pages pg ON pg.id=b.page_id
+   WHERE pg.project_id=? AND b.deleted_at IS NULL AND pg.deleted_at IS NULL
+  UNION ALL
+  SELECT c.id,c.name,c.type,c.description,pg.id FROM components c JOIN artboards b ON b.id=c.artboard_id JOIN pages pg ON pg.id=b.page_id
+   WHERE pg.project_id=? AND c.deleted_at IS NULL AND b.deleted_at IS NULL AND pg.deleted_at IS NULL
+ ) WHERE INSTR(LOWER(name),?)>0 OR INSTR(LOWER(description),?)>0 ORDER BY name,id LIMIT 30`,pid,pid,pid,needle,needle).all<Hit>()
+ return r.results
+}

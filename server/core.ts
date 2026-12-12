@@ -1,7 +1,7 @@
 import {z} from 'zod'
 export type Role='owner'|'collaborator'|'viewer'
 export type Actor={id:string,email:string,name:string,scope:'read'|'write',projectFilter:null|string[],connectionId?:string}
-export type Env={DB:D1Database,ASSETS?:R2Bucket,FLATBED_ALLOWED_EMAILS?:string,SIGNUP_MODE?:string,FLATBED_IDENTITY_ENABLED?:string,FLATBED_MCP_ENABLED?:string}
+export type Env={DB:D1Database,ASSETS?:R2Bucket,FLATBED_ALLOWED_EMAILS?:string,SIGNUP_MODE?:string,FLATBED_IDENTITY_ENABLED?:string,FLATBED_MCP_ENABLED?:string,FLATBED_PUBLIC_SHARING_ENABLED?:string}
 export class FlatbedError extends Error { constructor(public status:number, public code:string,message:string){super(message)} }
 export const missing=()=>new FlatbedError(404,'not_found','You do not have access to this, or it does not exist.')
 const alphabet='0123456789abcdefghjkmnpqrstvwxyz'
