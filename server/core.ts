@@ -1,7 +1,7 @@
 import {z} from 'zod'
 export type Role='owner'|'collaborator'|'viewer'
-export type Actor={id:string,email:string,name:string,scope:'read'|'write',projectFilter:null|string[],connectionId?:string}
-export type Env={DB:D1Database,ASSETS?:R2Bucket,FLATBED_ALLOWED_EMAILS?:string,SIGNUP_MODE?:string,FLATBED_IDENTITY_ENABLED?:string,FLATBED_MCP_ENABLED?:string,FLATBED_PUBLIC_SHARING_ENABLED?:string}
+export type Actor={id:string,email:string,name:string,scope:'read'|'write',projectFilter:null|string[],connectionId?:string,native?:true}
+export type Env={DB:D1Database,ASSETS?:R2Bucket,FLATBED_ALLOWED_EMAILS?:string,SIGNUP_MODE?:string,FLATBED_IDENTITY_ENABLED?:string,FLATBED_MCP_ENABLED?:string,FLATBED_NATIVE_MCP_ENABLED?:string,FLATBED_CANONICAL_ORIGIN?:string,FLATBED_PUBLIC_SHARING_ENABLED?:string}
 export class FlatbedError extends Error { constructor(public status:number, public code:string,message:string){super(message)} }
 export const missing=()=>new FlatbedError(404,'not_found','You do not have access to this, or it does not exist.')
 const alphabet='0123456789abcdefghjkmnpqrstvwxyz'
@@ -57,8 +57,8 @@ export async function getBoard(env:Env,a:Actor,pid:string,pg?:string){
  const pages=(await query(env,'SELECT id,name,layout,position FROM pages WHERE project_id=? AND deleted_at IS NULL ORDER BY position,id',pid).all<{id:string,name:string,layout:string,position:number}>()).results
  const page=pg?pages.find(row=>row.id===pg):pages[0]
  if(!page)throw missing()
- const artboards=(await query(env,'SELECT id,name,color,description,position FROM artboards WHERE page_id=? AND deleted_at IS NULL ORDER BY position,id',page.id).all()).results
- const components=(await query(env,`SELECT c.id,c.artboard_id,c.name,c.type,c.description,c.width,c.height,c.position,c.revision,
+ const artboards=(await query(env,'SELECT id,key,name,color,description,position FROM artboards WHERE page_id=? AND deleted_at IS NULL ORDER BY position,id',page.id).all()).results
+ const components=(await query(env,`SELECT c.id,c.artboard_id,c.key,c.name,c.type,c.description,c.width,c.height,c.position,c.revision,c.write_note AS note,
  CASE WHEN c.type='note' THEN c.source ELSE NULL END AS source FROM components c JOIN artboards b ON b.id=c.artboard_id WHERE b.page_id=? AND b.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY c.position,c.id`,page.id).all()).results
  return {project:p,pages,page,artboards,components}
 }

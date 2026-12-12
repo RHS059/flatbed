@@ -55,10 +55,14 @@ const mayPublish=`EXISTS(SELECT 1 FROM connections x JOIN users u ON u.id=x.user
  JOIN projects p ON p.id=x.project_id WHERE x.id=? AND x.project_id=? AND x.user_id=? AND x.scope='write'
  AND x.revoked_at IS NULL AND x.expires_at>? AND u.suspended=0 AND p.deleted_at IS NULL
  AND (p.owner_id=u.id OR EXISTS(SELECT 1 FROM members m WHERE m.project_id=p.id AND m.email=u.email AND m.role='collaborator')))`
-const guard=(a:Actor,pid:string)=>[a.connectionId,pid,a.id,Date.now()]
+const nativePublish=`EXISTS(SELECT 1 FROM users u JOIN projects p ON p.id=?
+ WHERE u.id=? AND u.suspended=0 AND p.deleted_at IS NULL
+ AND (p.owner_id=u.id OR EXISTS(SELECT 1 FROM members m WHERE m.project_id=p.id AND m.email=u.email AND m.role='collaborator')))`
+const writeGuard=(a:Actor)=>a.native?nativePublish:mayPublish
+const guard=(a:Actor,pid:string)=>a.native?[pid,a.id]:[a.connectionId,pid,a.id,Date.now()]
 async function assertWriter(env:Env,a:Actor,pid:string){
  const p=await project(env,a,pid)
- if(!a.connectionId||!canWrite(a,p.role))throw denied()
+ if((!a.connectionId&&!a.native)||!canWrite(a,p.role))throw denied()
 }
 const color=z.enum(['magenta','blue','green','amber','violet','teal','red','slate'])
 export const createBoardSchema=z.object({project_id:z.string(),page_id:z.string(),key:keySchema,name:nameSchema,color:color.default('slate'),description:z.string().max(1000).default('')}).strict()
@@ -71,7 +75,7 @@ export async function createArtboard(env:Env,a:Actor,input:z.infer<typeof create
  await env.DB.batch([
   query(env,`INSERT INTO artboards(id,page_id,key,name,color,description,position)
   SELECT ?,pg.id,?,?,?,?,COALESCE((SELECT MAX(position)+1 FROM artboards WHERE page_id=pg.id),0) FROM pages pg
-  WHERE pg.id=? AND pg.project_id=? AND pg.deleted_at IS NULL AND ${mayPublish}
+  WHERE pg.id=? AND pg.project_id=? AND pg.deleted_at IS NULL AND ${writeGuard(a)}
   AND (SELECT COUNT(*) FROM artboards WHERE page_id=pg.id AND deleted_at IS NULL)<100
   ON CONFLICT(page_id,key) DO NOTHING`,newId,x.key,x.name,x.color,x.description,x.page_id,x.project_id,...guard(a,x.project_id)),
   query(env,"INSERT INTO events(id,project_id,actor_id,kind,item_id,created_at) SELECT ?,?,?,'artboard_created',id,? FROM artboards WHERE id=?",eid,x.project_id,a.id,now,newId),
@@ -81,27 +85,27 @@ export async function createArtboard(env:Env,a:Actor,input:z.infer<typeof create
  return {id:row.id,created:row.id===newId}
 }
 export const putSchema=z.object({project_id:z.string(),artboard_id:z.string(),key:keySchema,name:nameSchema,description:z.string().trim().min(1).max(1000),type:z.enum(['html','note']),source:z.string().max(524288),width:z.number().int().min(16).max(8000),height:z.number().int().min(16).max(8000),if_revision:z.number().int().min(0).optional(),note:z.string().max(280).optional()}).strict()
-type Component={id:string,artboard_id:string,name:string,type:string,key:string,description:string,width:number,height:number,revision:number,source:string,page_id:string}
+type Component={id:string,artboard_id:string,name:string,type:string,key:string,description:string,width:number,height:number,revision:number,source:string,page_id:string,note:string|null}
 export async function putComponent(env:Env,a:Actor,input:z.infer<typeof putSchema>){
  const x=putSchema.parse(input);await assertWriter(env,a,x.project_id)
  if(!part.test(x.artboard_id)||!x.artboard_id.startsWith('ab_'))throw missing()
  const art=await query(env,'SELECT b.id,b.page_id FROM artboards b JOIN pages pg ON pg.id=b.page_id WHERE b.id=? AND pg.project_id=? AND b.deleted_at IS NULL AND pg.deleted_at IS NULL',x.artboard_id,x.project_id).first<{id:string,page_id:string}>()
  if(!art)throw missing()
  const {source,warnings}=storeContent(x.type,x.source)
- const read=()=>query(env,'SELECT c.id,c.artboard_id,c.key,c.name,c.description,c.type,c.width,c.height,c.revision,c.source,b.page_id FROM components c JOIN artboards b ON b.id=c.artboard_id WHERE c.artboard_id=? AND c.key=? AND c.deleted_at IS NULL',art.id,x.key).first<Component>()
+ const read=()=>query(env,'SELECT c.id,c.artboard_id,c.key,c.name,c.description,c.type,c.width,c.height,c.revision,c.source,c.write_note AS note,b.page_id FROM components c JOIN artboards b ON b.id=c.artboard_id WHERE c.artboard_id=? AND c.key=? AND c.deleted_at IS NULL',art.id,x.key).first<Component>()
  const before=await read()
  if(before&&before.type!==x.type)throw conflict()
- if(before&&before.source===source&&before.name===x.name&&before.description===x.description&&before.width===x.width&&before.height===x.height)return {component:before,created:false,warnings}
+ if(before&&(x.note===undefined||before.note===x.note)&&before.source===source&&before.name===x.name&&before.description===x.description&&before.width===x.width&&before.height===x.height)return {component:before,created:false,warnings}
  if(x.if_revision!==undefined&&x.if_revision!==(before?.revision??0))throw conflict()
  const current=before?.revision??0, cid=before?.id??id('cmp'),wid=id('evt'),now=Date.now()
  const row=await query(env,`INSERT INTO components(id,artboard_id,key,name,type,description,width,height,position,revision,source,writer_id,write_event,write_note,written_at)
  SELECT ?,b.id,?,?,?,?,?,?,COALESCE((SELECT MAX(position)+1 FROM components WHERE artboard_id=b.id),0),1,?,?,?,?,?
- FROM artboards b JOIN pages pg ON pg.id=b.page_id WHERE b.id=? AND pg.project_id=? AND b.deleted_at IS NULL AND pg.deleted_at IS NULL AND ${mayPublish}
+ FROM artboards b JOIN pages pg ON pg.id=b.page_id WHERE b.id=? AND pg.project_id=? AND b.deleted_at IS NULL AND pg.deleted_at IS NULL AND ${writeGuard(a)}
  AND ((SELECT COUNT(*) FROM components WHERE artboard_id=b.id AND deleted_at IS NULL)<100 OR ?<>0)
  AND (?=0 OR EXISTS(SELECT 1 FROM components WHERE id=? AND revision=? AND deleted_at IS NULL))
  ON CONFLICT DO UPDATE SET name=excluded.name,description=excluded.description,width=excluded.width,height=excluded.height,source=excluded.source,
  revision=components.revision+1,writer_id=excluded.writer_id,write_event=excluded.write_event,write_note=excluded.write_note,written_at=excluded.written_at
- WHERE components.revision=? AND components.type=excluded.type AND components.deleted_at IS NULL RETURNING id,artboard_id,name,type,key,description,width,height,revision,source`,
+ WHERE components.revision=? AND components.type=excluded.type AND components.deleted_at IS NULL RETURNING id,artboard_id,name,type,key,description,width,height,revision,source,write_note AS note`,
  cid,x.key,x.name,x.type,x.description,x.width,x.height,source,a.id,wid,x.note??null,now,art.id,x.project_id,...guard(a,x.project_id),current,current,cid,current,current).first<Component>()
  if(!row)throw conflict()
  return {component:{...row,page_id:art.page_id},created:!before,warnings}
@@ -109,13 +113,15 @@ export async function putComponent(env:Env,a:Actor,input:z.infer<typeof putSchem
 export async function visibleComponent(env:Env,a:Actor,pid:string,cid:string,rev?:number){
  if(!validProject(pid)||!part.test(cid)||!cid.startsWith('cmp_'))throw missing()
  await project(env,a,pid)
- const c=await query(env,`SELECT c.id,c.artboard_id,c.key,c.name,c.description,c.type,c.width,c.height,c.revision,c.source,b.page_id
+ const c=await query(env,`SELECT c.id,c.artboard_id,c.key,c.name,c.description,c.type,c.width,c.height,c.revision,c.source,c.write_note AS note,b.page_id
  FROM components c JOIN artboards b ON b.id=c.artboard_id JOIN pages pg ON pg.id=b.page_id
  WHERE c.id=? AND pg.project_id=? AND c.deleted_at IS NULL AND b.deleted_at IS NULL AND pg.deleted_at IS NULL`,cid,pid).first<Component>()
  if(!c)throw missing()
  if(rev===undefined||rev===c.revision)return c
- const version=await query(env,'SELECT source,revision FROM revisions WHERE component_id=? AND revision=?',c.id,rev).first<{source:string,revision:number}>()
+ const version=await query(env,'SELECT source,revision,name,description,width,height,note FROM revisions WHERE component_id=? AND revision=?',c.id,rev).first<Pick<Component,'source'|'revision'|'name'|'description'|'width'|'height'|'note'>>()
  if(!version)throw missing()
+ if(version.width==null||version.height==null||version.name==null||version.description==null)
+  throw new FlatbedError(410,'metadata_unavailable','This older revision has no saved frame details. Open the latest version instead.')
  return {...c,...version}
 }
 

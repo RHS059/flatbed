@@ -1,4 +1,4 @@
-export type BoardItem={id:string,name:string,type:string,description:string,width:number,height:number,artboard_id:string,revision:number,source?:string|null}
+export type BoardItem={id:string,name:string,type:string,description:string,width:number,height:number,artboard_id:string,revision:number,note?:string|null,source?:string|null}
 export type Artboard={id:string,name:string,color:string,description:string,minHeight?:number}
 export function layout(boards:Artboard[],items:BoardItem[],mode='column',stagger=false){
  let top=0,left=0
@@ -25,4 +25,12 @@ export function parseView(raw:string|null):View|null{
 export function fitBounds(box:{x:number,y:number,width:number,height:number},viewport:{width:number,height:number},padding=32,max=1){
  const z=zoomLimit(Math.min(max,(viewport.width-2*padding)/Math.max(1,box.width),(viewport.height-2*padding)/Math.max(1,box.height)))
  return {x:(viewport.width-box.width*z)/2-box.x*z,y:padding-box.y*z,z}
+}
+
+// Change how a viewport is displayed, never its CSS pixel dimensions.
+export function frameScale(item:{width:number,height:number},available:{width:number,height:number},actual=false){
+ return actual||!available.width||!available.height?1:Math.min(1,available.width/item.width,available.height/item.height)
+}
+export function framePath(pid:string,item:Pick<BoardItem,'id'|'revision'>,action:'document'|'download'|''='document'){
+ return '/api/components/'+encodeURIComponent(item.id)+(action?'/'+action:'')+'?project='+encodeURIComponent(pid)+'&rev='+item.revision
 }

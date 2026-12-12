@@ -2,10 +2,11 @@ import {useEffect,useState} from 'react'
 import {api,type Project} from './api'
 type Connection={id:string,project_id:string,name:string,scope:'read'|'write',expires_at:number,revoked_at:number|null}
 export function Connections({projects}:{projects:Project[]}){
- const [enabled,setEnabled]=useState(false),[list,setList]=useState<Connection[]>([]),[name,setName]=useState(''),[project,setProject]=useState(''),[scope,setScope]=useState('read'),[token,setToken]=useState(''),[status,report]=useState(''),[busy,setBusy]=useState(false)
+ const [enabled,setEnabled]=useState(false),[native,setNative]=useState(false),[list,setList]=useState<Connection[]>([]),[name,setName]=useState(''),[project,setProject]=useState(''),[scope,setScope]=useState('read'),[token,setToken]=useState(''),[status,report]=useState(''),[busy,setBusy]=useState(false)
  const load=()=>api<Connection[]>('/api/connections').then(setList)
- useEffect(()=>{api<{enabled:boolean}>('/api/publishing/status').then(x=>{setEnabled(x.enabled);if(x.enabled)return load()}).catch(()=>report('Could not check connections.'))},[])
+ useEffect(()=>{api<{enabled:boolean,native:boolean}>('/api/publishing/status').then(x=>{setEnabled(x.enabled);setNative(x.native);if(x.enabled&&!x.native)return load()}).catch(()=>report('Could not check connections.'))},[])
  if(!enabled)return <section className="projectbox"><h2>Agents</h2><p>Agent publishing is not enabled on this build.</p></section>
+ if(native)return <section className="projectbox"><h2>Agent connections</h2><p>Connect the Flatbed app in ChatGPT, then name a project and describe the mockup in chat. The agent can use the projects your account can access; it does not need a token from you.</p><a href="/guide">Read the authoring guide</a></section>
  const dest=projects.find(p=>p.id===project)
  return <section className="projectbox"><h2>Agent connections</h2><p>Create a connection for one project. Use read-only access unless the agent needs to publish.</p>
  <form onSubmit={async e=>{e.preventDefault();report('');setToken('');setBusy(true);try{const r=await api<{token:string}>('/api/connections',{project_id:project,name,scope,days:90});setToken(r.token);await load();report('Connection created. Copy the token now.')}catch(x){report((x as Error).message)}finally{setBusy(false)}}}>

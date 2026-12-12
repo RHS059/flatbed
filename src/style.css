@@ -64,3 +64,25 @@ dialog{max-width:calc(100vw - 32px);width:416px;background:var(--raised);color:v
 
 .flatbed-board .board-row .tree-row{width:auto;min-width:0;flex:0 1 auto}.flatbed-board .board-row .artboard-link{margin-left:2px}.artboard-link.bare{flex:none;min-width:24px;min-height:24px;padding:0;color:var(--ink-muted)}.artboard-link.bare:hover,.artboard-link.bare:focus-visible{color:var(--ink)}.artboard-link.bare svg{width:14px;height:14px}.artlabel-plate{position:absolute;left:0;top:0;transform-origin:bottom left;translate:0 -100%;display:inline-flex;align-items:center;gap:2px;background:var(--canvas);white-space:nowrap}.flatbed-board .artlabel-plate>.artlabel{position:static;translate:none;padding-right:2px}.flatbed-board .artlabel-plate>.artboard-link{color:var(--board-color)}.inspector-item-title{margin-bottom:12px}.inspector-item-title h2{margin:0}.share-controls>button:disabled{opacity:.75}
 @media(pointer:coarse){.artboard-link.bare{min-width:44px;min-height:44px}}
+
+/* Review a saved viewport without changing CSS breakpoints to match the shell. */
+.flatbed-board .inspector .inset{padding-bottom:16px;overflow-wrap:anywhere}
+.flatbed-board .inspector p,.handoff-summary p{white-space:pre-wrap}
+.revision-picker{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 0;border-top:1px solid var(--separator)}
+.revision-picker select{max-width:70%}
+.flatbed-board dialog.focus[open]{display:flex;flex-direction:column;gap:12px;width:100vw;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;padding:16px;background:var(--panel)}
+.focus header,.focus header>.row,.viewport-tools{flex-wrap:wrap}
+.focus-heading{margin-right:auto;min-width:0}
+.focus-heading h1{font-size:1rem;line-height:1.5rem;margin:0;overflow-wrap:anywhere}
+.focus .button svg{width:16px;height:16px}
+.handoff-summary{max-height:18dvh;overflow:auto;overflow-wrap:anywhere;flex-shrink:0}
+.handoff-summary p{margin:0}
+.handoff-summary p+p{margin-top:4px}
+.viewport-tools{justify-content:space-between}
+.viewport-tools button[aria-pressed=true]{border-color:var(--accent);background:var(--selected)}
+.viewport{flex:1 0 120px;min-height:120px;overflow:auto;background:var(--canvas);display:flex;outline-offset:-2px}
+.viewport>div{position:relative;overflow:hidden;flex:none;margin:auto}
+.flatbed-board .viewport .focus-frame{max-width:none;max-height:none;border:0;display:block;transform-origin:0 0}
+.focus pre{overflow-wrap:anywhere}
+.public-document iframe{max-width:none}
+@media(max-width:599px){.flatbed-board dialog.focus[open]{padding:12px}.focus header>.row{gap:4px}.focus .button{padding-inline:4px}.focus .button,.focus header button{font-size:.8125rem}}

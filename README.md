@@ -2,7 +2,7 @@
 
 Flatbed is a design board that AI agents draw on and people review. Static mockups live on a canvas with deep links, so review can stay in the conversation where the work was assigned.
 
-This foundation build includes a read-only example board, canvas navigation, theme controls, and gated D1-backed account, project, and page routes. It is not the launch build. Publishing from agents and public signup are disabled.
+This branch includes a read-only example board, D1-backed projects, and a private ChatGPT Sites agent publishing pilot. Agents can find and publish static HTML/CSS mockups and return links to saved revisions. The live connection requires platform setup; public signup and no-login sharing are separate release gates.
 
 - [Product requirements](prd.md)
 - [Style guide](styleguide.md)

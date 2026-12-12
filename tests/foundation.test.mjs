@@ -2,10 +2,11 @@ import { describe, expect, test } from 'vitest'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {addPage,createProject,getBoard,identity,listProjects,project} from '../server/core'
-import {layout,parseView,zoomAt} from '../src/layout'
+import {demoBoard,demoDocument,demoRevision} from '../src/demo'
+import {layout,parseView,zoomAt,frameScale,framePath} from '../src/layout'
 function setup(){
  const sql=new DatabaseSync(':memory:')
- sql.exec(readFileSync(new URL('../drizzle/0000_foundation.sql',import.meta.url),'utf8'))
+ for(const p of ['0000_foundation.sql','0001_agent_publishing.sql','0002_artboard_public_shares.sql','0003_revision_metadata.sql'])sql.exec(readFileSync(new URL('../drizzle/'+p,import.meta.url),'utf8'))
  const env={DB:{
   prepare(statement){return {bind(...vars){return {
    async first(){return sql.prepare(statement).get(...vars)??null},
@@ -61,4 +62,27 @@ describe('flatbed foundation',()=>{
   const c={id:'c',artboard_id:'a',name:'variant',type:'note',description:'',height:220,width:180,revision:1}
   const [a,b]=layout(art,[c,{...c,id:'d'}]);expect(a.components[1].x).toBeGreaterThan(a.components[0].x+c.width);expect(b.y).toBeGreaterThan(a.height)
  })
+})
+
+test('fit scales the display, never the saved CSS viewport; refreshing advances frame and export URLs',()=>{
+ const old={id:'cmp_example',width:1440,height:900,revision:1}
+ expect(frameScale(old,{width:720,height:800})).toBe(.5)
+ expect(frameScale(old,{width:1440,height:450})).toBe(.5)
+ expect(frameScale(old,{width:1920,height:1200})).toBe(1)
+ expect(frameScale(old,{width:720,height:500},true)).toBe(1)
+ expect(old.width).toBe(1440)
+ expect(framePath('p',old)).toBe('/api/components/cmp_example/document?project=p&rev=1')
+ expect(framePath('p',{...old,revision:2})).toContain('&rev=2')
+ expect(framePath('p',old,'download')).toBe('/api/components/cmp_example/download?project=p&rev=1')
+})
+test('the desktop delivery sample pairs two size-specific revisions and a mobile layout',()=>{
+ const screens=demoBoard().components
+ const current=screens.find(x=>x.id==='cmp_desktop_2')
+ const first=demoRevision(current,1)
+ expect(first).toMatchObject({width:720,height:820,revision:1,name:'Shipping'})
+ expect(demoDocument(first)).toContain('Shipping address')
+ expect(current).toMatchObject({width:1024,height:768,revision:2,name:'Delivery'})
+ expect(demoDocument(current)).toContain('Delivery details')
+ expect(demoDocument(current)).toContain('@media (min-width:760px)')
+ expect(screens.find(x=>x.id==='cmp_mobile_2')).toMatchObject({width:390,height:800})
 })

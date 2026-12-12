@@ -12,7 +12,7 @@ const site='https://flatbed.example.test'
 const request=(id='owner')=>new Request(site,{headers:{'oai-authenticated-user-id':id,'oai-authenticated-user-email':id+'@example.test'}})
 async function setup(){
  const sql=new DatabaseSync(':memory:')
- for(const p of ['0000_foundation.sql','0001_agent_publishing.sql','0002_artboard_public_shares.sql'])sql.exec(readFileSync(new URL('../drizzle/'+p,import.meta.url),'utf8'))
+ for(const p of ['0000_foundation.sql','0001_agent_publishing.sql','0002_artboard_public_shares.sql','0003_revision_metadata.sql'])sql.exec(readFileSync(new URL('../drizzle/'+p,import.meta.url),'utf8'))
  const env={DB:{prepare(statement){return {bind(...args){return {
   async first(){return sql.prepare(statement).get(...args)??null},
   async run(){return {meta:{changes:Number(sql.prepare(statement).run(...args).changes)}}},
@@ -172,4 +172,56 @@ test.skipIf(!existsSync('dist/server/index.js'))('packaged Worker serves one pub
  expect((await worker.fetch(new Request(site+data.components[0].url),env)).headers.get('content-security-policy')).toBe(frameCSP)
  expect((await worker.fetch(new Request(site+'/api/projects'),env)).status).toBe(401)
  expect((await worker.fetch(new Request(path),{...env,FLATBED_PUBLIC_SHARING_ENABLED:'false'})).status).toBe(404)
+})
+
+test('a revision URL preserves name, description, viewport, change note, and saved HTML when an agent revises a screen',async()=>{
+ const {env,p,a,connection}=await setup(),b=await createArtboard(env,a,art(p))
+ const first={...sample(p,b.id),name:'Shipping',description:'Single column',width:720,height:820,note:'Keep totals below the address.'}
+ const {component}=await putComponent(env,a,first)
+ const later={...first,if_revision:1,name:'Delivery',width:1440,height:900,description:'Two columns',note:'Separate summary at 760px.',source:'<h1>Delivery details</h1>'}
+ await putComponent(env,a,later)
+ const old=await call(env,connection.token,'get_component',{project_id:p.id,component_id:component.id,revision:1})
+ expect(old.data).toMatchObject({revision:1,name:first.name,description:first.description,note:first.note,width:first.width,height:first.height})
+ expect(old.data.source).toContain('Checkout')
+ expect(await visibleComponent(env,a,p.id,component.id)).toMatchObject({revision:2,name:later.name,width:later.width,height:later.height,description:later.description,note:later.note})
+ const notesOnly={...later,note:'Do not clear the address.',if_revision:2}
+ expect((await putComponent(env,a,notesOnly)).component.revision).toBe(3)
+ expect((await putComponent(env,a,notesOnly)).component.revision).toBe(3)
+ expect((await visibleComponent(env,a,p.id,component.id,2)).note).toBe(later.note)
+})
+
+test.skipIf(!existsSync('dist/server/index.js'))('downloads are private, standalone and revision-specific; the public snapshot omits private notes',async()=>{
+ const {env,p,a,user}=await setup(),b=await createArtboard(env,a,art(p))
+ const first={...sample(p,b.id),note:'Private implementation guidance'}
+ const {component}=await putComponent(env,a,first)
+ env.FLATBED_PUBLIC_SHARING_ENABLED='true'
+ const sharing=await publishShare(env,user,p.id,b.id)
+ expect(JSON.stringify(await publicShare(env,sharing.path.split('/').at(-1)))).not.toContain(first.note)
+ await putComponent(env,a,{...first,source:'<h1>Changed</h1>',name:'New version',width:1280,height:800})
+ const {default:worker}=await import('../dist/server/index.js')
+ const endpoint=site+'/api/components/'+component.id
+ const url=endpoint+'/download?project='+p.id+'&rev=1'
+ const response=await worker.fetch(new Request(url,{headers:request().headers}),env)
+ expect(response.status).toBe(200)
+ expect(response.headers.get('content-disposition')).toBe('attachment; filename="Editorial-r1.html"')
+ const html=await response.text()
+ expect(html).toContain('<!doctype html>');expect(html).toContain('Content-Security-Policy')
+ expect(html).toContain('Checkout');expect(html).toContain('grid-template-columns:1fr 2fr');expect(html).not.toContain('Changed')
+ const meta=await worker.fetch(new Request(endpoint+'?project='+p.id+'&rev=1',{headers:request().headers}),env)
+ expect(await meta.json()).toMatchObject({name:first.name,width:first.width,height:first.height,note:first.note,source:null})
+ expect((await worker.fetch(new Request(url,{headers:request('guest').headers}),env)).status).toBe(404)
+ expect((await worker.fetch(new Request(url),env)).status).toBe(401)
+})
+
+test('upgrading captures the last trustworthy dimensions on its next edit and never fabricates earlier ones',async()=>{
+ const {env,p,a,sql}=await setup(),b=await createArtboard(env,a,art(p))
+ sql.exec('DROP TRIGGER capture_revision_metadata; DROP TRIGGER preserve_previous_revision_metadata; ALTER TABLE revisions DROP COLUMN name; ALTER TABLE revisions DROP COLUMN description; ALTER TABLE revisions DROP COLUMN width; ALTER TABLE revisions DROP COLUMN height;')
+ const original=sample(p,b.id)
+ const {component}=await putComponent(env,a,original)
+ await putComponent(env,a,{...original,width:768,name:'Tablet'})
+ sql.exec(readFileSync(new URL('../drizzle/0003_revision_metadata.sql',import.meta.url),'utf8'))
+ await putComponent(env,a,{...original,width:1440,name:'Desktop'})
+ const prior=await visibleComponent(env,a,p.id,component.id,2)
+ expect(prior).toMatchObject({width:768,name:'Tablet'})
+ await expect(visibleComponent(env,a,p.id,component.id,1)).rejects.toMatchObject({code:'metadata_unavailable'})
 })
