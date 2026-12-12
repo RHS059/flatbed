@@ -34,3 +34,7 @@ Both runtime flags must be enabled for agent publishing; neither is enabled on t
 ## Reference board and public artboard links
 
 The example uses desktop and mobile checkout screens to exercise the mockup flow. It is fictional HTML/CSS, not a checkout app. The board follows the supplied reference layout. The new sharing rule supersedes SHR-4 for individual artboards: owners can publish a read-only snapshot behind an unlisted link. The link returns exactly one artboard and remains anonymous, even when the workspace API requires a session. Future unpublished revisions do not appear on the public view. Make private revokes the URL; republishing generates a new URL after revocation. The app route is gated off on the current owner-private hosting setup. Sign-in gates must pass before enabling optional-login hosting; no real artboard has been shared.
+
+## Artboard link controls
+
+Owner direction supersedes Copy prompt actions in the UI. Copy the compact item link beside its name and add instructions in chat instead. An artboard’s Inspector shows Public access, including an explicit unavailable state in the private preview. No change to share authorization, publishing, or the Site’s audience.

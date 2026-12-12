@@ -13,11 +13,11 @@ export function PublicArtboard({shareKey}:{shareKey:string}){
    </>}
  </main>
 }
-export function ArtboardShareControl({project,artboard}:{project:string,artboard:string}){
+export function ArtboardShareControl({project,artboard,preview=false}:{project:string,artboard:string,preview?:boolean}){
  const route='/api/projects/'+encodeURIComponent(project)+'/artboards/'+encodeURIComponent(artboard)+'/share'
  const [enabled,setEnabled]=useState(false),[current,setCurrent]=useState<Shared|null>(null),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState(false),[notice,report]=useState('')
- useEffect(()=>{let wait=true;api<{publicSharing:boolean}>('/api/publishing/status').then(x=>{if(wait&&x.publicSharing)return api<Shared|null>(route).then(s=>{if(wait){setCurrent(s);setEnabled(true)}})}).catch(()=>{});return()=>{wait=false}},[route])
- if(!enabled)return null
+ useEffect(()=>{if(preview)return;let wait=true;api<{publicSharing:boolean}>('/api/publishing/status').then(x=>{if(wait&&x.publicSharing)return api<Shared|null>(route).then(s=>{if(wait){setCurrent(s);setEnabled(true)}})}).catch(()=>{});return()=>{wait=false}},[route,preview])
+ if(!enabled)return <section className="share-controls"><h3>Public access</h3><p>{preview?'Public links are off in this private preview.':'Public sharing is not enabled on this site yet.'}</p><button disabled>Make public</button></section>
  async function apply(action:'publish'|'private'){
   setBusy(true);report('')
   try{if(action==='private'){await api(route,{action});setCurrent(null);report('Public link disabled.')}else{setCurrent(await api<Shared>(route,{action}));report('Public snapshot published.')}setConfirmed(false)}catch(e){report((e as Error).message)}finally{setBusy(false)}
