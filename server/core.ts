@@ -1,7 +1,7 @@
 import {z} from 'zod'
 export type Role='owner'|'collaborator'|'viewer'
-export type Actor={id:string,email:string,name:string,scope:'read'|'write',projectFilter:null|string[]}
-export type Env={DB:D1Database,ASSETS?:R2Bucket,FLATBED_ALLOWED_EMAILS?:string,SIGNUP_MODE?:string,FLATBED_IDENTITY_ENABLED?:string}
+export type Actor={id:string,email:string,name:string,scope:'read'|'write',projectFilter:null|string[],connectionId?:string}
+export type Env={DB:D1Database,ASSETS?:R2Bucket,FLATBED_ALLOWED_EMAILS?:string,SIGNUP_MODE?:string,FLATBED_IDENTITY_ENABLED?:string,FLATBED_MCP_ENABLED?:string}
 export class FlatbedError extends Error { constructor(public status:number, public code:string,message:string){super(message)} }
 export const missing=()=>new FlatbedError(404,'not_found','You do not have access to this, or it does not exist.')
 const alphabet='0123456789abcdefghjkmnpqrstvwxyz'
@@ -10,7 +10,7 @@ export const nameSchema=z.string().trim().min(1).max(120)
 export const validProject=(s:string)=>/^prj_[0-9a-hj-km-np-tv-z]{12}$/.test(s)
 export const validPage=(s:string)=>/^pg_[0-9a-hj-km-np-tv-z]{12}$/.test(s)
 export function canWrite(actor:Actor,role:Role) {return actor.scope==='write'&&role!=='viewer'}
-function query(env:Env,sql:string,...vars:unknown[]){return env.DB.prepare(sql).bind(...vars)}
+export function query(env:Env,sql:string,...vars:unknown[]){return env.DB.prepare(sql).bind(...vars)}
 export async function identity(request:Request,env:Env):Promise<Actor|null>{
  if(env.FLATBED_IDENTITY_ENABLED!=='true')return null
  const uid=request.headers.get('oai-authenticated-user-id'),email=request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase()
