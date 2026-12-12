@@ -1,6 +1,6 @@
 import type {Artboard,BoardItem} from './layout'
 export type Project={id:string,name:string,owner_name:string,updated_at:number,revision:number,role:'owner'|'collaborator'|'viewer',page_count:number}
-export type Page={id:string,name:string}
+export type Page={id:string,name:string,layout?:string}
 export type Board={project:Project,pages:Page[],page:Page,artboards:Artboard[],components:BoardItem[]}
 export type Account={id:string,email:string,name:string}
 export class APIError extends Error{constructor(public status:number,message:string){super(message)}}
