@@ -1,0 +1,26 @@
+# Flatbed implementation decisions
+
+## 2026-12-11: platform check and foundation preview
+
+The owner selected **Flatbed**, **flatbed.bravofivenine.com**, ChatGPT Sites for hosting, and the public GitHub repository for source. Hosting does not mean the app launches to the public before the PRD acceptance checks pass. The foundation preview stays owner-private and contains only a fictional built-in example; app identity and MCP publishing default to disabled.
+
+| PRD check | Result |
+| --- | --- |
+| V1 | Signed-in private Worker request had both platform ID and email headers. Sites documents site-scoped stable IDs. The cross-account and same-origin fetch cases still need live acceptance. |
+| V2 | Not independently confirmed on a production-like optional-sign-in deployment. No real account writes or public launch until the identity trust gate is verified. |
+| V3 | Public optional sign-in is documented. This preview did not test a public audience. |
+| V4 | Not run. Verify the actual plugin identity and installation audience with a separate account. |
+| V5 | Not run on a public Site. A private service probe could not establish bearer-only access. |
+| V6 | Not run end-to-end; implementation uses the documented platform `return_to` with a same-origin path. |
+| V7 | Native runtime secrets are documented. No secrets are in source. Runtime secret round-trip pending. |
+| V8 | Hosted D1 query and a two-statement prepared batch responded. The probe did not establish transaction rollback, FTS5 or R2 access. Use ordinary search until FTS is verified; image publishing remains off. |
+| V9 | No scheduled Worker/queue assumption. Test lazy maintenance separately. |
+| V10 | Worker sets response security headers. Verify the final deployed CSP and branded hostname independently. |
+| V11 | Request and CPU limits not measured. Browser JSON writes have a local 8 KB limit. |
+| V12 | Separate platform check and product Site projects provisioned. Live restore still unverified. |
+| V13 | Hosting data location, log retention and processor terms require separate review. |
+| V14 | Hosting cost for polling not measured. |
+| V15 | Official MCP SDK is a dependency; no managed client negotiation is active yet. |
+| V16 | Example frames are script-disabled. Cross-browser isolation tests for untrusted agent input remain a gate. |
+
+Local tests use SQLite, not production identities or data. The test fixture is a checkout mockup; it does not imply a real agent created it or that agent connections work. The PRD remains the launch acceptance contract.

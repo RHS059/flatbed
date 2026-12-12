@@ -1,0 +1,56 @@
+import {z} from 'zod'
+import {type Env, identity, FlatbedError, createProject, getBoard, addPage, listProjects, nameSchema, project, missing} from './core'
+import {assets} from 'virtual:flatbed-assets'
+const security={
+ 'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+ 'Permissions-Policy':'camera=(), microphone=(), geolocation=()',
+ 'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+}
+const json=(value:unknown,status=200)=>Response.json(value,{status,headers:security})
+function redirect(path:string){return new Response(null,{status:303,headers:{...security,Location:path}})}
+function htmlAsset(path:string){
+ const item=assets[path];if(!item)throw missing()
+ return new Response(Uint8Array.from(atob(item.value),x=>x.charCodeAt(0)),{headers:{...security,'Content-Type':item.type}})
+}
+async function body(request:Request,url:URL){
+ if(request.headers.get('origin')!==url.origin||request.headers.get('x-flatbed-request')!=='1'||request.headers.get('content-type')?.split(';')[0]!=='application/json')throw new FlatbedError(403,'origin','Request rejected.')
+ if(!request.body)throw new FlatbedError(400,'invalid_input','Expected a JSON body.')
+ const reader=request.body.getReader();const decoder=new TextDecoder();let total=0,value=''
+ while(true){const r=await reader.read();if(r.done)break;total+=r.value.length;if(total>8192){await reader.cancel();throw new FlatbedError(413,'too_large','This request exceeds 8 KB.')}value+=decoder.decode(r.value,{stream:true})}
+ try{return JSON.parse(value+decoder.decode())}catch{throw new FlatbedError(400,'invalid_input','Expected valid JSON.')}
+}
+const requestName=z.object({name:nameSchema}).strict()
+const optionalName=z.object({name:nameSchema.optional()}).strict()
+export default {async fetch(request:Request,env:Env){
+ try{
+  const url=new URL(request.url),path=url.pathname,method=request.method;
+  if(path==='/healthz'&&method==='GET')return json({status:'ok',build:'foundation'})
+  if(path.startsWith('/assets/')&&method==='GET')return htmlAsset(path)
+  if(path==='/mcp')return json({code:'not_available',message:'Agent connections are not enabled on this build.'},503)
+  if(path.startsWith('/api/')){
+   const a=await identity(request,env)
+   if(!a)throw new FlatbedError(env.FLATBED_IDENTITY_ENABLED==='true'?401:503,'sign_in_required','ChatGPT sign-in is required; this build may still be in setup.')
+   if(method==='GET'&&path==='/api/account')return json({id:a.id,email:a.email,name:a.name})
+   if(method==='GET'&&path==='/api/projects')return json(await listProjects(env,a))
+   if(method==='POST'&&path==='/api/projects')return json(await createProject(env,a,requestName.parse(await body(request,url)).name),201)
+   const p=path.match(/^\/api\/projects\/([^/]+)\/(board|pages|sync)$/)
+   if(p){
+    if(method==='GET'&&p[2]==='board')return json(await getBoard(env,a,p[1],url.searchParams.get('page')??undefined))
+    if(method==='GET'&&p[2]==='sync'){const x=await project(env,a,p[1]);return json({revision:x.revision,updated_at:x.updated_at})}
+    if(method==='POST'&&p[2]==='pages')return json(await addPage(env,a,p[1],optionalName.parse(await body(request,url)).name),201)
+   }
+   throw missing()
+  }
+  if(method==='GET'&&(path==='/'||path==='/guide'||path==='/demo'||path.startsWith('/demo/')||path.startsWith('/p/')||path.startsWith('/settings/'))){
+   if((path.startsWith('/p/')||path.startsWith('/settings/'))&&env.FLATBED_IDENTITY_ENABLED==='true'&&!await identity(request,env)){
+    return redirect('/signin-with-chatgpt?return_to='+encodeURIComponent(path+url.search))
+   }
+   return htmlAsset('/index.html')
+  }
+  throw missing()
+ }catch(err){
+  if(err instanceof FlatbedError)return json({code:err.code,message:err.message},err.status)
+  if(err instanceof z.ZodError)return json({code:'invalid_input',message:'Check the required fields and their length.'},400)
+  console.error('Flatbed request failed');return json({code:'unexpected',message:'Flatbed could not complete the request.'},500)
+ }
+}}
